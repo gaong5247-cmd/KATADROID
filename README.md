@@ -10,6 +10,8 @@ Android 10 이상 ARM64용 오프라인 바둑 앱입니다. Jetpack Compose 바
 
 Full의 Maximum은 APK에 저장된 공식 원본 압축 파일입니다. 앱은 첫 모델 로딩 때 APK 내부 파일을 앱 저장소로 복사한 다음 SHA-256을 검사합니다. 이 작업에 인터넷이 필요하지 않습니다. APK와 추출된 모델이 함께 저장되므로 설치와 첫 실행에 각각 여유 공간이 필요합니다. High와 Balanced는 모델 화면에서 다운로드할 수 있습니다.
 
+[ARM64 APK 세 종류와 SHA-256 목록 다운로드](https://github.com/gaong5247-cmd/KATADROID/actions/runs/46603866240/artifacts/15464963911)
+
 ## 빌드
 
 Linux 또는 WSL에서 JDK 21, Python 3.11 이상, Git, curl, unzip, Android SDK를 준비합니다.
