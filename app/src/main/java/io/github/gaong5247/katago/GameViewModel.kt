@@ -152,6 +152,7 @@ data class MobileUi(
 
 class GameViewModel(app: Application) : AndroidViewModel(app) {
     private val storage = ModelStore(app)
+    private val engineProcess = EngineProcess(app)
     private val nativeWorker = Dispatchers.IO.limitedParallelism(1)
     private val ui = MutableStateFlow(MobileUi())
     val state: StateFlow<MobileUi> = ui.asStateFlow()
@@ -161,9 +162,9 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     private var game: JSONObject? = null
     private var review: JSONObject? = null
     private var base: NativeEngine? = null
-    @Volatile private var searchEngine: NativeEngine? = null
-    @Volatile private var opponent: NativeEngine? = null
-    @Volatile private var matchEngine: NativeEngine? = null
+    @Volatile private var searchEngine: EngineSession? = null
+    @Volatile private var opponent: EngineSession? = null
+    @Volatile private var matchEngine: EngineSession? = null
     private var generation = 0L
     private var completedAnalysis = -1L
     private var search: Job? = null
@@ -183,6 +184,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     init {
         power.addThermalStatusListener(app.mainExecutor, thermalListener)
         viewModelScope.launch {
+            var lastEngineCpu: Long? = null
             while (isActive) {
                 val lastSample = SystemClock.elapsedRealtime()
                 val lastCpu = android.os.Process.getElapsedCpuTime()
@@ -190,9 +192,15 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
                 val saving = power.isPowerSaveMode
                 val battery = app.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
                     ?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)?.takeIf { it >= 0 }
+                val engineStats = withContext(Dispatchers.IO) { engineProcess.stats() }
+                val engineCpu = engineStats?.get(1)
+                val workerCpu = if (engineCpu != null && lastEngineCpu != null)
+                    (engineCpu - lastEngineCpu).coerceAtLeast(0) else 0
+                lastEngineCpu = engineCpu
                 ui.update {
-                    it.copy(powerSave = saving, battery = battery, memoryMiB = Debug.getPss() / 1024,
-                        cpuPercent = (android.os.Process.getElapsedCpuTime() - lastCpu) * 100.0 /
+                    it.copy(powerSave = saving, battery = battery,
+                        memoryMiB = (Debug.getPss() + (engineStats?.get(0) ?: 0)) / 1024,
+                        cpuPercent = (android.os.Process.getElapsedCpuTime() - lastCpu + workerCpu) * 100.0 /
                             (SystemClock.elapsedRealtime() - lastSample).coerceAtLeast(1))
                 }
                 tickClock()
@@ -205,9 +213,6 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
             }
             display(board)
             ui.update { it.copy(models = models) }
-            val selected = models.find { it.id == storage.selectedId && it.installed }
-                ?: models.firstOrNull { it.id == storage.bundledDefault && it.installed }
-            if (selected != null) openModel(selected, storage.backend, false)
         }
     }
 
@@ -226,6 +231,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun start(settings: GameSettings) = mutate {
+        if (settings.mode != GameMode.HUMAN && settings.mode != GameMode.REVIEW) ensureEngine()
         val opponentFile = if (settings.mode == GameMode.MODELS) {
             val model = ui.value.models.find { it.id == settings.modelB && it.installed }
                 ?: error("Install a second model before starting this game")
@@ -263,12 +269,26 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun pauseAi() {
+        if (ui.value.aiPaused && searchEngine?.isAlive != true) {
+            mutate {
+                ensureEngine()
+                ui.update { it.copy(aiPaused = false) }
+            }
+            return
+        }
         stopSearch()
         ui.update { it.copy(aiPaused = !it.aiPaused) }
         launchSearch()
     }
 
     fun setAnalysis(enabled: Boolean) {
+        if (enabled && searchEngine?.isAlive != true) {
+            mutate {
+                ensureEngine()
+                ui.update { it.copy(analysisEnabled = true) }
+            }
+            return
+        }
         stopSearch()
         ui.update { it.copy(analysisEnabled = enabled, evaluation = if (enabled) it.evaluation else null) }
         launchSearch()
@@ -425,6 +445,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun benchmark(seconds: Int) = mutate {
+        ensureEngine()
         val model = ui.value.activeModel ?: error("Load a model first")
         val actualBackend = ui.value.activeBackend
         val results = mutableListOf<String>()
@@ -462,7 +483,8 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
                 visits += result.getDouble("visitsPerSecond") * time
                 evaluations += result.getLong("newEvaluations")
                 elapsed += time
-                peak = max(peak, Debug.getPss() / 1024)
+                val workerPss = withContext(Dispatchers.IO) { engineProcess.stats()?.get(0) ?: 0 }
+                peak = max(peak, (Debug.getPss() + workerPss) / 1024)
             } while (SystemClock.elapsedRealtime() - begin < perPositionMs)
             val stage = listOf("Opening", "Middle game", "Late game")[index]
             results.add("$stage · %.1f visits/s · %.1f NN rows/s · peak %d MiB PSS · thermal %d".format(
@@ -505,7 +527,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
                         val indices = if (round % 2 == 0) listOf(first, second) else listOf(second, first)
                         val gameFiles = if (round % 2 == 0) files else files.reversed()
                         val large = files.any { it.length() >= 70L * 1024 * 1024 }
-                        val engines = arrayOfNulls<NativeEngine>(2)
+                        val engines = arrayOfNulls<EngineSession>(2)
                         try {
                             var result = withContext(nativeWorker) {
                                 if (!large) {
@@ -575,6 +597,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
+                clearStoppedEngine()
                 ui.update { it.copy(message = error.message ?: "Tournament failed") }
             } finally {
                 ui.update { it.copy(busy = false, tournament = TournamentSummary(scores.toList(), completed, scheduled, false, folder.name)) }
@@ -607,32 +630,59 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         ui.update { it.copy(models = models) }
     }
 
-    private fun loadEngine(file: File, backend: Backend, seed: Long): Pair<NativeEngine, String?> {
+    private suspend fun ensureEngine() {
+        if (searchEngine?.isAlive == true) return
+        clearStoppedEngine()
+        val models = ui.value.models
+        val target = models.firstOrNull { it.id == storage.selectedId && it.installed && it.supported }
+            ?: models.firstOrNull { it.id == storage.bundledDefault && it.installed && it.supported }
+            ?: error("No compatible model is installed")
+        val backend = storage.backendFor(target.id).takeIf { it.available() } ?: Backend.AUTO
+        try {
+            openModel(target, backend, false)
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            val fallback = models.firstOrNull { it.id == "ultra-lite" && it.bundled && it.id != target.id }
+                ?: throw error
+            openModel(fallback, Backend.CPU, false)
+            val context = getApplication<Application>()
+            ui.update {
+                it.copy(fallback = context.getString(R.string.startup_fallback, target.name, fallback.name))
+            }
+        }
+    }
+
+    private fun clearStoppedEngine() {
+        if (searchEngine?.isAlive == true) return
+        searchEngine = null
+        if (ui.value.activeModel == null) return
+        ui.update {
+            it.copy(activeModel = null, activeBackend = "", device = "", engineModelVersion = 0, parameters = 0,
+                analysisEnabled = false, evaluation = null, threads = 0, fallback = null)
+        }
+    }
+
+    private suspend fun loadEngine(file: File, backend: Backend, seed: Long): Pair<EngineSession, String?> {
         val onnx = file.name.endsWith(".onnx") || file.name.endsWith(".onnx.gz")
-        val runtime = getApplication<Application>().applicationInfo.nativeLibraryDir
         if (backend != Backend.AUTO) {
             require(backend.available()) { "Selected backend is unavailable in this APK" }
             require(!onnx || backend == Backend.ONNX_CPU || backend == Backend.NPU) {
                 "The selected backend requires original KataGo weights"
             }
-            return NativeEngine(backend, file, engineCache, seed, runtime) to null
-        }
-        val primary = when {
-            onnx && BuildConfig.HAS_QNN_RUNTIME -> Backend.NPU
-            !onnx && BuildConfig.HAS_GPU && file.length() >= 70L * 1024 * 1024 -> Backend.GPU
-            else -> null
+            return engineProcess.open(backend, file, seed) to null
         }
         var failure: String? = null
-        if (primary != null) {
+        if (onnx && BuildConfig.HAS_QNN_RUNTIME) {
             try {
-                return NativeEngine(primary, file, engineCache, seed, runtime) to null
+                return engineProcess.open(Backend.NPU, file, seed) to null
+            } catch (error: CancellationException) {
+                throw error
             } catch (error: Exception) {
-                failure = error.message ?: "${primary.label} initialization failed"
-            } catch (_: LinkageError) {
-                failure = "${primary.label} library unavailable"
+                failure = error.message ?: "Qualcomm QNN HTP initialization failed"
             }
         }
-        return NativeEngine(if (onnx) Backend.ONNX_CPU else Backend.CPU, file, engineCache, seed, runtime) to failure
+        return engineProcess.open(if (onnx) Backend.ONNX_CPU else Backend.CPU, file, seed) to failure
     }
 
     private suspend fun openModel(model: Model, backend: Backend, updateDefault: Boolean) {
@@ -646,11 +696,14 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
             try {
                 val (engine, fallback) = loadEngine(file, backend, ui.value.settings.seed)
                 searchEngine = engine
+                val details = engine.call(command("info"))
                 if (updateDefault) storage.setDefault(model, backend)
-                engine.call(command("info")) to fallback
-            } catch (error: Throwable) {
+                details to fallback
+            } catch (error: Exception) {
+                searchEngine?.close()
+                searchEngine = null
                 if (error is CancellationException) throw error
-                if (wasActive != null) runCatching {
+                if (wasActive != null && error !is EngineProcessDied) runCatching {
                     searchEngine = loadEngine(storage.materialize(wasActive), oldRequest, ui.value.settings.seed).first
                 }
                 throw error
@@ -674,7 +727,12 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
-                ui.update { it.copy(message = error.message ?: "Operation failed") }
+                clearStoppedEngine()
+                ui.update {
+                    val message = if (error is EngineProcessDied)
+                        getApplication<Application>().getString(R.string.engine_stopped) else error.message ?: "Operation failed"
+                    it.copy(message = message)
+                }
             } catch (error: LinkageError) {
                 ui.update { it.copy(message = error.message ?: "Native backend unavailable") }
             } finally {
@@ -741,7 +799,12 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
-                ui.update { it.copy(analysisEnabled = false, message = error.message ?: "Search failed") }
+                clearStoppedEngine()
+                ui.update {
+                    val message = if (error is EngineProcessDied)
+                        getApplication<Application>().getString(R.string.engine_stopped) else error.message ?: "Search failed"
+                    it.copy(analysisEnabled = false, aiPaused = ai, message = message)
+                }
                 return@launch
             } finally {
                 if (generation == token) ui.update { it.copy(running = false) }
@@ -823,8 +886,9 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     override fun onCleared() {
         power.removeThermalStatusListener(thermalListener)
         stopSearch()
-        val engines = listOfNotNull(searchEngine, opponent, matchEngine, base)
-        engines.forEach { it.close() }
+        listOfNotNull(searchEngine, opponent, matchEngine).forEach { it.close() }
+        base?.close()
+        engineProcess.close()
         super.onCleared()
     }
 }

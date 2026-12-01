@@ -52,4 +52,7 @@
     <string name="byo_yomi">Byo-yomi s</string>
     <string name="periods">Periods</string>
     <string name="seed">Random seed</string>
+    <string name="engine_stopped">The engine stopped. The board is still open. Select a smaller model or try CPU.</string>
+    <string name="startup_fallback">Could not start %1$s. Using %2$s on CPU.</string>
+    <string name="fallback">Fallback</string>
 </resources>

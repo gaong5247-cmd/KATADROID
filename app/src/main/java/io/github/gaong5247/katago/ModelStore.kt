@@ -41,8 +41,8 @@ internal class ModelStore(private val context: Context) {
     }
     val bundledDefault: String get() = catalog.getString("default")
     val selectedId: String get() = preferences.getString("selected", bundledDefault) ?: bundledDefault
-    val backend: Backend get() = runCatching {
-        Backend.valueOf(preferences.getString("backend-$selectedId", "AUTO") ?: "AUTO")
+    fun backendFor(modelId: String): Backend = runCatching {
+        Backend.valueOf(preferences.getString("backend-$modelId", "AUTO") ?: "AUTO")
     }.getOrDefault(Backend.AUTO)
 
     fun setDefault(model: Model, backend: Backend) {

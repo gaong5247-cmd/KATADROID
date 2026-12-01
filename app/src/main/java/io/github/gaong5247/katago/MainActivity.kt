@@ -407,7 +407,7 @@ private fun EnginePage(ui: MobileUi, viewModel: GameViewModel, theme: String, se
         HorizontalDivider()
         Readout("Backend", ui.activeBackend.ifBlank { "—" })
         Readout("Device", ui.device.ifBlank { "—" })
-        ui.fallback?.let { Readout("Backend fallback", it) }
+        ui.fallback?.let { Readout(stringResource(R.string.fallback), it) }
         Readout("Network", ui.activeModel?.name ?: "—")
         Readout("Network format / parameters", "${ui.engineModelVersion} / ${ui.parameters}")
         Readout("Network file", ui.activeModel?.let { "${number(it.bytes / 1048576.0)} MiB" } ?: "—")
@@ -423,7 +423,7 @@ private fun EnginePage(ui: MobileUi, viewModel: GameViewModel, theme: String, se
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             CompactButton(R.string.clear_cache, !ui.busy, viewModel::clearCache)
             listOf(60, 300, 900).forEach { duration ->
-                OutlinedButton(enabled = !ui.busy && ui.activeModel != null,
+                OutlinedButton(enabled = !ui.busy && ui.models.any { it.installed && it.supported },
                     onClick = { viewModel.benchmark(duration) }) { Text("${duration / 60} min") }
             }
         }

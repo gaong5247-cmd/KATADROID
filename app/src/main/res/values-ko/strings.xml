@@ -52,4 +52,7 @@
     <string name="byo_yomi">초읽기(초)</string>
     <string name="periods">초읽기 횟수</string>
     <string name="seed">난수 시드</string>
+    <string name="engine_stopped">엔진이 종료됐습니다. 바둑판은 그대로 열려 있습니다. 더 작은 모델이나 CPU를 선택할 수 있습니다.</string>
+    <string name="startup_fallback">%1$s 모델을 시작하지 못해 CPU에서 %2$s 모델을 사용합니다.</string>
+    <string name="fallback">대체 실행</string>
 </resources>

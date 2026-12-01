@@ -52,4 +52,7 @@
     <string name="byo_yomi">秒読み(秒)</string>
     <string name="periods">秒読み回数</string>
     <string name="seed">乱数シード</string>
+    <string name="engine_stopped">エンジンが停止しました。碁盤は開いたままです。小さいモデルやCPUを選択できます。</string>
+    <string name="startup_fallback">%1$s を起動できなかったため、CPUで %2$s を使用します。</string>
+    <string name="fallback">代替実行</string>
 </resources>

@@ -8,9 +8,9 @@ Android 10 이상 ARM64용 오프라인 바둑 앱입니다. Jetpack Compose 바
 | KataGo-Mobile-Lite-arm64.apk | b10c128 Lite | b6c96 | Eigen CPU, OpenCL GPU |
 | KataGo-Mobile-CPU-arm64.apk | b6c96 Ultra Lite | | Eigen CPU |
 
-Full의 Maximum은 APK에 저장된 공식 원본 압축 파일입니다. 앱은 첫 모델 로딩 때 APK 내부 파일을 앱 저장소로 복사한 다음 SHA-256을 검사합니다. 이 작업에 인터넷이 필요하지 않습니다. APK와 추출된 모델이 함께 저장되므로 설치와 첫 실행에 각각 여유 공간이 필요합니다. High와 Balanced는 모델 화면에서 다운로드할 수 있습니다.
+Full의 Maximum은 APK에 저장된 공식 원본 압축 파일입니다. 앱은 첫 모델 로딩 때 APK 내부 파일을 앱 저장소로 복사한 다음 SHA-256을 검사합니다. 이 작업에 인터넷이 필요하지 않습니다. APK와 추출된 모델이 함께 저장되므로 설치와 첫 모델 로딩에 각각 여유 공간이 필요합니다. High와 Balanced는 모델 화면에서 다운로드할 수 있습니다.
 
-[ARM64 APK 세 종류와 SHA-256 목록 다운로드](https://github.com/gaong5247-cmd/KATADROID/actions/runs/46603866240/artifacts/15464963911)
+[ARM64 APK 빌드 및 다운로드](https://github.com/gaong5247-cmd/KATADROID/actions/workflows/android.yml)
 
 ## 빌드
 
@@ -26,7 +26,9 @@ bash tools/package.sh
 
 APK와 해시 목록은 `build/distribution/`에 생성됩니다. 검증용 APK 세 종류는 동일한 패키지 이름으로 빌드되며, 한 번에 하나를 설치합니다. 이 빌드는 Gradle 디버그 키로 서명됩니다. 설치 간 데이터를 보존하려면 같은 서명 키를 사용해야 합니다.
 
-OpenCL은 Android 앱에 공개된 `libOpenCL.so`에서 GPU 장치를 찾습니다. 첫 실행에 KataGo의 커널 튜닝이 걸릴 수 있습니다. 기본 Auto는 대형 원본 네트워크에서 OpenCL을 우선 시도합니다. GPU 초기화에 실패하면 원인을 표시하고 Eigen으로 전환합니다. 작은 원본 모델은 Auto에서 Eigen을 선택하며 OpenCL은 모델 화면에서 수동으로 선택할 수 있습니다.
+0.1.1은 시작할 때 바둑판과 모델 목록을 먼저 엽니다. 분석, AI 대국, 벤치마크를 시작하거나 모델을 수동으로 선택하면 별도 Android 프로세스가 신경망을 불러옵니다. 기본 모델을 불러오다 실패하면 내장 b6c96으로 한 번 더 시도합니다. 앱의 바둑판과 기보는 엔진 프로세스가 종료되어도 유지됩니다.
+
+원본 KataGo 모델에서 Auto는 Eigen CPU를 사용합니다. OpenCL GPU는 모델 화면에서 선택하면 Android 앱에 공개된 `libOpenCL.so`를 통해 초기화합니다. 처음 GPU를 선택하면 KataGo 커널 튜닝이 걸릴 수 있습니다.
 
 ## 모델과 QNN
 

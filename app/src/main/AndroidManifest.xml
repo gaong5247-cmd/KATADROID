@@ -2,6 +2,7 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <application android:allowBackup="false" android:label="KataGo Mobile"
         android:theme="@android:style/Theme.Material.NoActionBar">
+        <service android:name=".EngineService" android:exported="false" android:process=":engine" />
         <activity android:name=".MainActivity" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

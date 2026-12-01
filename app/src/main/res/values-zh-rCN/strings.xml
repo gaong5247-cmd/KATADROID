@@ -52,4 +52,7 @@
     <string name="byo_yomi">读秒(秒)</string>
     <string name="periods">读秒次数</string>
     <string name="seed">随机种子</string>
+    <string name="engine_stopped">引擎已停止。棋盘仍保持打开。可以选择较小的模型或使用 CPU。</string>
+    <string name="startup_fallback">无法启动 %1$s，已切换到 CPU 上运行的 %2$s。</string>
+    <string name="fallback">备用方案</string>
 </resources>
