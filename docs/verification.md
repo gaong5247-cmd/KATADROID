@@ -10,6 +10,17 @@
 
 ## 실행 결과
 
+동일 Linux x86-64 호스트에서 9×9의 세 수가 놓인 포지션으로 측정했다. 엔진은 보드 마스킹을 포함하는 19×19 신경망 버퍼를 사용했다. 아래 수치는 단일 검색의 관측치이며 Galaxy 성능 수치로 사용할 수 없다.
+
+| 모델 | 파라미터 | 로딩 벽시계 시간 | 방문 | Visits/s |
+| --- | ---: | ---: | ---: | ---: |
+| b6c96 Ultra Lite | 1,027,911 | 0.40초 | 17 | 75.8 |
+| tf3-b11c768 Maximum | 70,442,025 | 6.16초 | 4 | 0.43 |
+
+두 Eigen 모델에서 포획, 무르기, 계가, 접바둑, SGF 수순 왕복, Policy/Value/Ownership, 탐색 트리 재사용과 두 번째 플레이어의 독립 탐색 상태를 확인했다.
+
+b6c96을 공식 KataGo ONNX 그래프 생성기로 변환했다. Linux에서 9×9, 13×13, 19×19의 9개 포지션을 Eigen FP32와 ONNX Runtime CPU에서 비교한 최대 절대 오차는 Policy 1.58e−6, Value 5.37e−7, Score 1.05e−5, Ownership 2.33e−6이었다. [비교 도구](../tools/compare_backends.py)
+
 - Linux x86-64에서 공식 GTP로 9×9 설정, D4 착수, 백 응수 F6을 확인했다.
 - GitHub Actions는 실제 ARM64 APK 서명, 16 KiB 정렬과 내장 모델 해시를 검사하며 CPU 빌드의 가속 라이브러리 제외를 검사한다.
 - Android 실기기나 ADB 연결이 제공되지 않았다. 설치, Compose 터치와 S Pen, GPU 및 QNN 실제 위임, 장시간 발열과 전력은 실기기 측정에 남아 있다.

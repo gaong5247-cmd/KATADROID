@@ -27,7 +27,7 @@ def main():
         catalog = json.loads(apk.read("assets/models/catalog.json"))
         assert catalog["default"] == PROFILES[args.profile][0]
         for model in models:
-            asset = "assets/models/" + model["url"].rsplit("/", 1)[1]
+            asset = "assets/models/" + model["url"].rsplit("/", 1)[1] + ".asset"
             if model["profile"] not in PROFILES[args.profile]:
                 assert asset not in apk.namelist()
                 continue

@@ -13,6 +13,9 @@ int main(int argc, char** argv) {
             ModelDesc model;
             ModelDesc::loadFromFileMaybeGZipped(argv[2], model, "");
             OnnxModelBuilder::BuildParams params;
+            params.nnXLen = 19;
+            params.nnYLen = 19;
+            params.transformerNHWC = true;
             params.scale8Applied = model.applyScale8ToReduceActivations();
             auto result = OnnxModelBuilder::build(model, params, nullptr);
             std::ofstream output(argv[3], std::ios::binary);

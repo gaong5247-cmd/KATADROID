@@ -91,7 +91,9 @@ def main():
         model["bundled"] = model["profile"] in included
         if model["bundled"]:
             path = download(args.cache, model)
-            shutil.copyfile(path, folder / path.name)
+            # Android packages files ending in .gz by inflating them and stripping
+            # the suffix. The extra extension preserves the official bytes.
+            shutil.copyfile(path, folder / (path.name + ".asset"))
     (folder / "catalog.json").write_text(json.dumps({"default": included[0], "models": models}))
     shutil.copytree(ROOT.parent / "licenses", args.output / "licenses", dirs_exist_ok=True)
 

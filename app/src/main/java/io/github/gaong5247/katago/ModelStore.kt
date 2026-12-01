@@ -91,7 +91,7 @@ internal class ModelStore(private val context: Context) {
         val destination = File(root, model.filename)
         if (destination.isFile && digest(destination) == model.sha256) return destination
         check(model.bundled) { "Model is missing or failed its SHA-256 integrity check." }
-        context.assets.open("models/${model.filename}").use { input ->
+        context.assets.open("models/${model.filename}.asset").use { input ->
             install(input, destination, model.bytes, model.sha256)
         }
         return destination

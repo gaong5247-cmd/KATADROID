@@ -67,6 +67,9 @@ android {
     }
     buildTypes {
         release {
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             // Local APKs are installable. CI may inject a maintained signing key.
             signingConfig = signingConfigs.getByName("debug")
         }
@@ -83,7 +86,7 @@ android {
             version = "3.22.1"
         }
     }
-    androidResources { generateLocaleConfig = true; noCompress += listOf("gz", "bin", "onnx") }
+    androidResources { generateLocaleConfig = true; noCompress += listOf("asset") }
 }
 
 androidComponents {
