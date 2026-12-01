@@ -1,0 +1,101 @@
+diff --git a/cpp/neuralnet/nneval.cpp b/cpp/neuralnet/nneval.cpp
+index abe29ad..bc9d3db 100644
+--- a/cpp/neuralnet/nneval.cpp
++++ b/cpp/neuralnet/nneval.cpp
+@@ -430,6 +430,7 @@ void NNEvaluator::spawnServerThreads() {
+ 
+   queryQueue.unsetReadOnly();
+ 
++  startupException = nullptr;
+   numServerThreadsStartingUp = numThreads;
+   for(int i = 0; i<numThreads; i++) {
+     int gpuIdxForThisThread = gpuIdxByServerThread[i];
+@@ -444,6 +445,12 @@ void NNEvaluator::spawnServerThreads() {
+   unique_lock<std::mutex> lock(bufferMutex);
+   while(numServerThreadsStartingUp > 0)
+     mainThreadWaitingForSpawn.wait(lock);
++  if(startupException != nullptr) {
++    auto error = startupException;
++    lock.unlock();
++    killServerThreads();
++    std::rethrow_exception(error);
++  }
+ }
+ 
+ void NNEvaluator::killServerThreads() {
+@@ -796,28 +803,43 @@ void NNEvaluator::serve(
+   int64_t numBatchesHandledThisThread = 0;
+   int64_t numRowsHandledThisThread = 0;
+ 
+-  ComputeHandle* gpuHandle = NULL;
+-  if(loadedModel != NULL) {
+-    gpuHandle = NeuralNet::createComputeHandle(
+-      computeContext,
+-      loadedModel,
+-      logger,
+-      maxBatchSize,
+-      requireExactNNLen,
+-      inputsUseNHWC,
+-      gpuIdxForThisThread,
+-      serverThreadIdx
+-    );
++  ComputeHandle* gpuHandle = nullptr;
++  std::unique_ptr<NNServerBuf> ownedBuffer;
++  try {
++    if(loadedModel != NULL) {
++      gpuHandle = NeuralNet::createComputeHandle(
++        computeContext,
++        loadedModel,
++        logger,
++        maxBatchSize,
++        requireExactNNLen,
++        inputsUseNHWC,
++        gpuIdxForThisThread,
++        serverThreadIdx
++      );
++
++      // Warm up lazily-compiled backend graphs before reporting this thread as started.
++      maybeWarmupComputeHandle(gpuHandle, serverThreadIdx);
++    }
+ 
+-    // Warm up lazily-compiled backend graphs before reporting this thread as started.
+-    maybeWarmupComputeHandle(gpuHandle, serverThreadIdx);
+-  }
++    // Allocate input buffers only after createComputeHandle, which binds this thread to its GPU.
++    // On the CUDA backend the pinned host allocation in the buffers initializes a context on the
++    // thread's current device, so doing it before the GPU binding would leave a stray context
++    // (and some wasted VRAM) on GPU 0 even when only other GPUs are configured.
++    ownedBuffer = std::make_unique<NNServerBuf>(*this, loadedModel);
+ 
+-  // Allocate input buffers only after createComputeHandle, which binds this thread to its GPU.
+-  // On the CUDA backend the pinned host allocation in the buffers initializes a context on the
+-  // thread's current device, so doing it before the GPU binding would leave a stray context
+-  // (and some wasted VRAM) on GPU 0 even when only other GPUs are configured.
+-  NNServerBuf buf(*this, loadedModel);
++  } catch(...) {
++    if(gpuHandle != nullptr)
++      NeuralNet::freeComputeHandle(gpuHandle);
++    lock_guard<std::mutex> lock(bufferMutex);
++    if(startupException == nullptr)
++      startupException = std::current_exception();
++    numServerThreadsStartingUp--;
++    if(numServerThreadsStartingUp <= 0)
++      mainThreadWaitingForSpawn.notify_all();
++    return;
++  }
++  NNServerBuf& buf = *ownedBuffer;
+ 
+   {
+     lock_guard<std::mutex> lock(bufferMutex);
+diff --git a/cpp/neuralnet/nneval.h b/cpp/neuralnet/nneval.h
+index b7a2e16..14a7ac2 100644
+--- a/cpp/neuralnet/nneval.h
++++ b/cpp/neuralnet/nneval.h
+@@ -307,6 +307,7 @@ class NNEvaluator {
+ 
+   bool isKilled; // Flag used for killing server threads
+   int numServerThreadsStartingUp; // Counter for waiting until server threads are spawned
++  std::exception_ptr startupException;
+   std::condition_variable mainThreadWaitingForSpawn; // Condvar for waiting until server threads are spawned
+ 
+   std::vector<int> serverThreadsIsUsingFP16;

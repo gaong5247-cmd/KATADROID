@@ -1,0 +1,57 @@
+[
+  {
+    "profile": "maximum",
+    "name": "kata1-tf3-b11c768-s12382M-d6533M",
+    "architecture": "tf3-b11c768",
+    "url": "https://media.katagotraining.org/uploaded/networks/models/kata1/kata1-tf3-b11c768-s12382M-d6533M.bin.gz",
+    "bytes": 262041254,
+    "sha256": "956c98c653825131233ca63ffe39f2a2270db957faf8650cddc8a60165b438a1",
+    "elo": "14637.6 ± 16.1",
+    "games": 4310,
+    "license": "KataGo Neural Network License"
+  },
+  {
+    "profile": "high",
+    "name": "kata1-tf3-b10c512-s3203M-d5937M",
+    "architecture": "tf3-b10c512",
+    "url": "https://media.katagotraining.org/uploaded/networks/models/kata1/kata1-tf3-b10c512-s3203M-d5937M.bin.gz",
+    "bytes": 94281753,
+    "sha256": "c04db4a503721d948bb720324f3cbdac6088cc9eb243632f020e4b6846f58995",
+    "elo": "14171.6 ± 12.8",
+    "games": 4374,
+    "license": "KataGo Neural Network License"
+  },
+  {
+    "profile": "balanced",
+    "name": "kata1-tf2-b10c384-s2941M-d5872M",
+    "architecture": "tf2-b10c384",
+    "url": "https://media.katagotraining.org/uploaded/networks/models/kata1/kata1-tf2-b10c384-s2941M-d5872M.bin.gz",
+    "bytes": 38245507,
+    "sha256": "8015d49bdf45854c94e5f9e22b2b70e8738d3e56a6edca730e5b82509998a5b5",
+    "elo": "13712.4 ± 14.2",
+    "games": 4088,
+    "license": "KataGo Neural Network License"
+  },
+  {
+    "profile": "lite",
+    "name": "kata1-b10c128-s1141046784-d204142634",
+    "architecture": "b10c128",
+    "url": "https://media.katagotraining.org/uploaded/networks/models/kata1/kata1-b10c128-s1141046784-d204142634.txt.gz",
+    "bytes": 14466254,
+    "sha256": "3d8a24697ba25fe4da39af4c2b6bd405907b0ad8295322f5a550fa2d8fe4a2f4",
+    "elo": "11528.3 ± 13.5",
+    "games": 4005,
+    "license": "KataGo Neural Network License"
+  },
+  {
+    "profile": "ultra-lite",
+    "name": "kata1-b6c96-s175395328-d26788732",
+    "architecture": "b6c96",
+    "url": "https://media.katagotraining.org/uploaded/networks/models/kata1/kata1-b6c96-s175395328-d26788732.txt.gz",
+    "bytes": 4967720,
+    "sha256": "48d6754de3c4754f95bf6a5ca40957a49e5e915aaaeede133a17b9ccf8fa5fcb",
+    "elo": "9972.6 ± 14.0",
+    "games": 4003,
+    "license": "KataGo Neural Network License"
+  }
+]

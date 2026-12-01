@@ -1,0 +1,72 @@
+diff --git a/cpp/neuralnet/onnxbackend.cpp b/cpp/neuralnet/onnxbackend.cpp
+index 05b6656..0b18fab 100644
+--- a/cpp/neuralnet/onnxbackend.cpp
++++ b/cpp/neuralnet/onnxbackend.cpp
+@@ -54,7 +54,7 @@ using namespace std;
+ // Exposing a new provider takes an entry here plus an AppendExecutionProvider_* branch in
+ // ComputeHandle.
+ static const char* const kKnownProviders[] = {
+-  "cpu", "openvino", "cuda", "tensorrt", "migraphx", "coreml", "directml",
++  "cpu", "openvino", "cuda", "tensorrt", "migraphx", "coreml", "directml", "qnn",
+ };
+ 
+ //--------------------------------------------------------------
+@@ -162,6 +162,8 @@ struct ComputeContext {
+   int nnYLen;
+   string providerName;
+   string openvinoDeviceType;
++  string qnnRuntimeDir;
++  string qnnProfileFile;
+   string openvinoCacheDir;
+   // Optional OpenVINO provider options (empty = not passed to ORT)
+   string openvinoPrecision;   // FP16 / FP32 / ACCURACY (GPU only; the NPU is FP16-only)
+@@ -222,6 +224,8 @@ ComputeContext* NeuralNet::createComputeContext(
+ 
+   // Provider selection. OpenVINO is the EP used for Intel Arc GPUs.
+   ctx->providerName = getRequiredProviderLowercase(cfg);
++  ctx->qnnRuntimeDir = cfg.contains("onnxQnnRuntimeDir") ? cfg.getString("onnxQnnRuntimeDir") : "";
++  ctx->qnnProfileFile = cfg.contains("onnxQnnProfileFile") ? cfg.getString("onnxQnnProfileFile") : "";
+ 
+   // OpenVINO EP options.
+   ctx->openvinoDeviceType = cfg.contains("onnxOpenVINODeviceType") ? cfg.getString("onnxOpenVINODeviceType") : "GPU";
+@@ -526,7 +530,30 @@ struct ComputeHandle {
+ 
+     // Select execution provider based on providerName.
+     const string& provider = ctx->providerName;
+-    if(provider == "coreml") {
++    if(provider == "qnn") {
++#ifdef __ANDROID__
++      if(ctx->qnnRuntimeDir.empty())
++        throw StringError("QNN HTP runtime has not been packaged for this APK");
++      const string htp = ctx->qnnRuntimeDir + "/libQnnHtp.so";
++      if(!ifstream(htp).good())
++        throw StringError("QNN HTP runtime library is unavailable");
++      setenv("ADSP_LIBRARY_PATH", ctx->qnnRuntimeDir.c_str(), 1);
++      sessionOpts.AddFreeDimensionOverrideByName("batch", 1);
++      sessionOpts.AddConfigEntry("session.disable_cpu_ep_fallback", "1");
++      std::unordered_map<string, string> options{
++        {"backend_path", htp}, {"offload_graph_io_quantization", "0"},
++        {"enable_htp_fp16_precision", "1"},
++      };
++      if(!ctx->qnnProfileFile.empty()) {
++        options["profiling_level"] = "basic";
++        options["profiling_file_path"] = ctx->qnnProfileFile;
++      }
++      sessionOpts.AppendExecutionProvider("QNN", options);
++#else
++      throw StringError("Mobile QNN HTP is only enabled on Android");
++#endif
++    }
++    else if(provider == "coreml") {
+ #ifdef __APPLE__
+       uint32_t coremlFlags = COREML_FLAG_CREATE_MLPROGRAM;
+       Ort::ThrowOnError(OrtSessionOptionsAppendExecutionProvider_CoreML(sessionOpts, coremlFlags));
+@@ -726,6 +753,8 @@ struct ComputeHandle {
+ #endif
+     }
+     else if(provider == "cpu" || provider.empty()) {
++      sessionOpts.SetIntraOpNumThreads(2);
++      sessionOpts.SetInterOpNumThreads(1);
+       if(logger != NULL)
+         logger->write("ONNX backend: using CPU execution provider");
+     }

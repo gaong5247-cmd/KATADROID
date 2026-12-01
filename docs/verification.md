@@ -1,0 +1,15 @@
+# 기술 조사와 검증
+
+## 엔진과 공식 가중치
+
+- KataGo v1.18.2, 커밋 `fd0723fdbc0e9d82cf269c9630af8c27c57c07c4`를 고정했다. 공식 소스에서 CPU Eigen, OpenCL, ONNX 모델 변환과 추론 코드를 사용한다. Android 패치는 가속기 초기화 단계의 예외를 JNI 호출 쪽으로 전달하고 QNN HTP 공급자를 추가한다. [KataGo 소스](https://github.com/lightvector/KataGo/tree/v1.18.2) · [릴리스](https://github.com/lightvector/KataGo/releases/tag/v1.18.2)
+- 2026-12-01 공식 사이트의 strongest confidently-rated network는 `kata1-tf3-b11c768-s12382M-d6533M`이다. 평가 14,637.6 ± 16.1, 4,310국이며 해당 학습 런 내부 평가다. 262,041,254바이트 압축 파일을 내려받아 공식 API와 SHA-256 `956c98c653825131233ca63ffe39f2a2270db957faf8650cddc8a60165b438a1`을 대조했다. [공식 순위](https://katagotraining.org/networks/) · [모델 메타데이터](https://katagotraining.org/api/networks/kata1-tf3-b11c768-s12382M-d6533M/) · [가중치 라이선스](https://katagotraining.org/network_license/)
+- KataGo ONNX 그래프는 외부 네트워크가 KataGo 모델 버전, 특징 채널, 보드 마스킹, 정책 및 점수 후처리를 명시해야 한다. Android ONNX는 Maven의 1.29.0 QNN 빌드를 고정했다. [KataGo ONNX 계약](https://github.com/lightvector/KataGo/blob/v1.18.2/docs/ONNX_Model_Files.md) · [ONNX Runtime 패키지](https://central.sonatype.com/artifact/com.microsoft.onnxruntime/onnxruntime-android-qnn/1.29.0)
+- QNN HTP는 고정 입력 크기와 연산별 타입 제약이 있다. Qualcomm LiteRT는 SM8850 지원을 명시한다. KataDroid v1.1.0-rc.1 소스의 ARM64/LiteRT, 작업 취소, 모델 테스트를 참고했다. KataDroid가 공개한 Snapdragon 8 Elite의 소형 모델 시험 결과는 이 앱의 S26 Ultra 검증 결과와 별개다. [QNN EP](https://onnxruntime.ai/docs/execution-providers/QNN-ExecutionProvider.html) · [LiteRT Qualcomm](https://developers.google.com/edge/litert/next/qualcomm) · [KataDroid](https://github.com/zhzy0077/KataDroid/tree/3d01346)
+- clvk는 Vulkan 기반 OpenCL로 Android NDK 빌드 경로를 제공한다. KaTrain의 후보수와 기보 탐색 화면을 비교했다. 이 앱의 UI와 GPU 로더는 별도로 구현했다. [clvk](https://github.com/kpet/clvk) · [KaTrain](https://github.com/sanderland/katrain)
+
+## 실행 결과
+
+- Linux x86-64에서 공식 GTP로 9×9 설정, D4 착수, 백 응수 F6을 확인했다.
+- GitHub Actions는 실제 ARM64 APK 서명, 16 KiB 정렬과 내장 모델 해시를 검사하며 CPU 빌드의 가속 라이브러리 제외를 검사한다.
+- Android 실기기나 ADB 연결이 제공되지 않았다. 설치, Compose 터치와 S Pen, GPU 및 QNN 실제 위임, 장시간 발열과 전력은 실기기 측정에 남아 있다.

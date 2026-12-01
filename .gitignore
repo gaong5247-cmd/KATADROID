@@ -7,3 +7,6 @@ local.properties
 .idea/
 *.iml
 __pycache__/
+
+gtp_logs/
+core
