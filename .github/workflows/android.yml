@@ -9,6 +9,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   android:
     runs-on: ubuntu-24.04
@@ -33,7 +37,11 @@ jobs:
             printf '%s  %s\n' "$checksum" "$stage/package.zip" | sha1sum -c -
             mkdir -p "$ANDROID_HOME/$(dirname "$destination")" "$stage/extracted"
             unzip -q "$stage/package.zip" -d "$stage/extracted"
-            mv "$stage/extracted/$inner" "$ANDROID_HOME/$destination"
+            if [[ "$inner" == "." ]]; then
+              mv "$stage/extracted" "$ANDROID_HOME/$destination"
+            else
+              mv "$stage/extracted/$inner" "$ANDROID_HOME/$destination"
+            fi
             rm -rf "$stage"
           }
           install_sdk_package platform-36_r02.zip platforms/android-36 android-36 2c1a80dd4d9f7d0e6dd336ec603d9b5c55a6f576
