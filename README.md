@@ -46,6 +46,6 @@ clvk 바이너리는 ChuiShui233/KataGO_Android v1.0.4 공개 배포본의 라�
 
 Linux에서 KataGo의 표준 GTP와 JSON Analysis CLI를 쓸 수 있습니다. 모바일 JNI는 동일한 C++ 엔진 및 `Search::getAnalysisJson`을 사용합니다. APK에서 외부 GTP 스트림에 연결할 서비스는 제공하지 않습니다.
 
-S26 Ultra의 HTP 위임률, Adreno 결과, 장시간 전력과 발열, 실제 설치 용량은 실기기 확인이 필요합니다. clvk/Vulkan, GPU와 NPU에 동시 추론을 배분하는 Hybrid 모드, INT4, 양자화 기력 비교는 현재 배포 범위에 포함되지 않습니다. SGF 편집본은 현재 선택한 수순을 저장하며, 원본의 주석과 모든 분기를 왕복 보존하는 SGF 편집 기능은 추가 검증이 필요합니다.
+S26 Ultra의 HTP 위임률, Adreno 결과, 장시간 전력과 발열, 실제 설치 용량은 실기기 확인이 필요합니다. GPU와 NPU에 동시 추론을 배분하는 Hybrid 모드, INT4, 양자화 기력 비교는 현재 배포 범위에 포함되지 않습니다. SGF 편집본은 현재 선택한 수순을 저장하며, 원본의 주석과 모든 분기를 왕복 보존하는 SGF 편집 기능은 추가 검증이 필요합니다.
 
 [기술 조사 및 검증 결과](docs/verification.md) · [라이선스](LICENSE) · [외부 소프트웨어 고지](licenses/)

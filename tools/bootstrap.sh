@@ -39,8 +39,27 @@ if [[ "${1:-}" == "--onnx" ]]; then
         f0dc78d7e6e331b8c6bb2d5283e06aa26883ca7c "$vendor/protobuf"
     download_checked() {
         local url="$1" expected="$2" archive="$3"
-        curl --fail --location --retry 3 "$url" -o "$archive"
-        printf '%s  %s\n' "$expected" "$archive" | sha256sum -c -
+        if [[ -f "$archive" ]] && printf '%s  %s\n' "$expected" "$archive" | sha256sum -c -; then
+            return
+        fi
+        local candidates=("$url")
+        # Maven Central has redundant public endpoints. All candidates must
+        # deliver the exact same pinned artifact, including on rate limits.
+        if [[ "$url" == https://repo.maven.apache.org/maven2/* ]]; then
+            candidates+=("${url/https:\/\/repo.maven.apache.org/https:\/\/repo1.maven.org}")
+            candidates+=("https://maven-central.storage-download.googleapis.com/maven2/${url#*/maven2/}")
+        fi
+        local candidate
+        for candidate in "${candidates[@]}"; do
+            if curl --fail --location --retry 3 --retry-delay 5 --connect-timeout 20 "$candidate" -o "$archive.tmp" &&
+                printf '%s  %s\n' "$expected" "$archive.tmp" | sha256sum -c -; then
+                mv "$archive.tmp" "$archive"
+                return
+            fi
+        done
+        rm -f "$archive.tmp"
+        echo "Unable to fetch verified artifact: $url" >&2
+        return 1
     }
     mkdir -p "$vendor/ort-android" "$vendor/protoc"
     if [[ ! -f "$vendor/ort-android/headers/onnxruntime_c_api.h" ]]; then
