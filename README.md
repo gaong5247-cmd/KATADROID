@@ -4,8 +4,8 @@ Android 10 이상 ARM64용 오프라인 바둑 앱입니다. Jetpack Compose 바
 
 | APK | 기본 모델 | 추가 내장 모델 | 배포 빌드의 백엔드 |
 | --- | --- | --- | --- |
-| KataGo-Mobile-Full-arm64.apk | tf3-b11c768 Maximum | b10c128, b6c96 | Eigen CPU, OpenCL GPU, ONNX Runtime CPU |
-| KataGo-Mobile-Lite-arm64.apk | b10c128 Lite | b6c96 | Eigen CPU, OpenCL GPU |
+| KataGo-Mobile-Full-arm64.apk | tf3-b11c768 Maximum | b10c128, b6c96 | Eigen CPU, OpenCL GPU, Vulkan GPU (clvk), ONNX Runtime CPU |
+| KataGo-Mobile-Lite-arm64.apk | b10c128 Lite | b6c96 | Eigen CPU, OpenCL GPU, Vulkan GPU (clvk) |
 | KataGo-Mobile-CPU-arm64.apk | b6c96 Ultra Lite | | Eigen CPU |
 
 Full의 Maximum은 APK에 저장된 공식 원본 압축 파일입니다. 앱은 첫 모델 로딩 때 APK 내부 파일을 앱 저장소로 복사한 다음 SHA-256을 검사합니다. 이 작업에 인터넷이 필요하지 않습니다. APK와 추출된 모델이 함께 저장되므로 설치와 첫 모델 로딩에 각각 여유 공간이 필요합니다. High와 Balanced는 모델 화면에서 다운로드할 수 있습니다.
@@ -19,6 +19,7 @@ Linux 또는 WSL에서 JDK 21, Python 3.11 이상, Git, curl, unzip, Android SDK
 ```bash
 sdkmanager "platforms;android-36" "build-tools;36.0.0" "ndk;28.2.13676358" "cmake;3.22.1"
 bash tools/bootstrap.sh --onnx
+python3 tools/prepare_clvk.py
 python3 tools/models.py verify-catalog
 bash ./gradlew -PenableOnnx=true :app:assembleFullRelease :app:assembleLiteRelease :app:assembleCpuRelease
 bash tools/package.sh
@@ -28,7 +29,9 @@ APK와 해시 목록은 `build/distribution/`에 생성됩니다. 검증용 APK 
 
 0.1.1은 시작할 때 바둑판과 모델 목록을 먼저 엽니다. 분석, AI 대국, 벤치마크를 시작하거나 모델을 수동으로 선택하면 별도 Android 프로세스가 신경망을 불러옵니다. 기본 모델을 불러오다 실패하면 내장 b6c96으로 한 번 더 시도합니다. 앱의 바둑판과 기보는 엔진 프로세스가 종료되어도 유지됩니다.
 
-원본 KataGo 모델에서 Auto는 Eigen CPU를 사용합니다. OpenCL GPU는 모델 화면에서 선택하면 Android 앱에 공개된 `libOpenCL.so`를 통해 초기화합니다. 처음 GPU를 선택하면 KataGo 커널 튜닝이 걸릴 수 있습니다.
+0.1.2에서 GPU 선택은 내장된 clvk/Vulkan 경로를 먼저 시도하며, 실패하면 시스템 OpenCL 경로를 시도합니다. 각 경로를 직접 지정할 수도 있습니다. Android에서 공개된 libOpenCL.so 또는 libOpenCL_system.so만 시스템 경로로 사용합니다. GPU 초기화에 성공했다는 표시는 실제 신경망 추론 한 번이 끝난 뒤에만 갱신됩니다. 이 버전은 안정적인 초기화를 우선해 KataGo의 테스트용 기본 FP32 커널 설정과 배치 1을 사용합니다. 데스크톱용 자동 튜닝과 FP16 성능은 추후 실기기 측정이 필요합니다.
+
+clvk 바이너리는 ChuiShui233/KataGO_Android v1.0.4 공개 배포본의 라이브러리만 추출하여 SHA-256으로 고정했습니다. 4 KiB ELF 정렬인 배포본이므로 16 KiB 커널에서 Android 호환 모드가 필요하거나 Vulkan 경로가 실패할 수 있습니다. 자체 16 KiB 빌드는 남아 있습니다. [드라이버 고지](licenses/clvk-distribution.md).
 
 ## 모델과 QNN
 

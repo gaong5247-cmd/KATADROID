@@ -1,5 +1,7 @@
 package io.github.gaong5247.katago
 
+import android.app.ActivityManager
+import android.os.Build
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -25,11 +27,42 @@ internal interface EngineSession : Closeable {
     fun cancel(generation: Long)
 }
 
-internal class EngineProcessDied(cause: DeadObjectException) : IllegalStateException(
-    "The engine process stopped", cause
-)
+internal class EngineProcessDied(detail: String, cause: DeadObjectException) :
+    IllegalStateException(detail, cause)
 
-internal class EngineProcess(private val context: Context) : Closeable {
+internal class EngineProcess(
+    private val context: Context,
+    private val vulkan: Boolean = false,
+) : Closeable {
+    private val processSuffix = if (vulkan) ":vulkan" else ":engine"
+    private val cacheName = if (vulkan) "kata-vulkan" else "kata"
+
+    private fun stopped(backend: Backend, cause: DeadObjectException): EngineProcessDied {
+        fun lastLines(filename: String): String = runCatching {
+            File(context.cacheDir, "$cacheName/$filename").bufferedReader().use { reader ->
+                val tail = ArrayDeque<String>()
+                reader.lineSequence().filter { it.isNotBlank() }.forEach { line ->
+                    if (tail.size == 5) tail.removeFirst()
+                    tail.addLast(line.take(600))
+                }
+                tail.joinToString("\n")
+            }
+        }.getOrDefault("")
+        val recent = lastLines("startup.log")
+        val driverLog = if (vulkan) lastLines("clvk.log") else ""
+        val exit = if (Build.VERSION.SDK_INT >= 30) runCatching {
+            val manager = context.getSystemService(ActivityManager::class.java)
+            manager.getHistoricalProcessExitReasons(context.packageName, 0, 8)
+                .firstOrNull { it.processName == context.packageName + processSuffix &&
+                    System.currentTimeMillis() - it.timestamp < 30_000 }
+                ?.let { "Android exit reason=${it.reason}, status=${it.status}: ${it.description.orEmpty()}" }
+                .orEmpty()
+        }.getOrDefault("") else ""
+        return EngineProcessDied(
+            listOf("${backend.label}: engine process stopped", exit, recent, driverLog)
+                .filter { it.isNotBlank() }.joinToString("\n"), cause)
+    }
+
     private val service = MutableStateFlow<IEngineService?>(null)
     private var bound = false
     private var closed = false
@@ -60,9 +93,9 @@ internal class EngineProcess(private val context: Context) : Closeable {
         val handle = try {
             endpoint.open(backend.name, file.absolutePath, seed)
         } catch (error: DeadObjectException) {
-            throw EngineProcessDied(error)
+            throw stopped(backend, error)
         }
-        return RemoteEngine(endpoint, handle)
+        return RemoteEngine(endpoint, handle) { stopped(backend, it) }
     }
 
     fun stats(): LongArray? = try {
@@ -72,7 +105,8 @@ internal class EngineProcess(private val context: Context) : Closeable {
     }
 
     private fun bind(): Boolean {
-        bound = context.bindService(Intent(context, EngineService::class.java), connection, Context.BIND_AUTO_CREATE)
+        val target = if (vulkan) VulkanEngineService::class.java else EngineService::class.java
+        bound = context.bindService(Intent(context, target), connection, Context.BIND_AUTO_CREATE)
         return bound
     }
 
@@ -94,6 +128,7 @@ internal class EngineProcess(private val context: Context) : Closeable {
 private class RemoteEngine(
     private val service: IEngineService,
     private val handle: Long,
+    private val onDeath: (DeadObjectException) -> EngineProcessDied,
 ) : EngineSession {
     private val closed = AtomicBoolean()
     override val isAlive: Boolean get() = !closed.get() && service.asBinder().isBinderAlive
@@ -101,7 +136,7 @@ private class RemoteEngine(
     override fun call(command: JSONObject): JSONObject = try {
         JSONObject(service.execute(handle, command.toString()))
     } catch (error: DeadObjectException) {
-        throw EngineProcessDied(error)
+        throw onDeath(error)
     }
 
     override fun cancel(generation: Long) {

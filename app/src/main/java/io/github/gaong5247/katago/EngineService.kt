@@ -8,16 +8,27 @@ import android.os.Process
 import java.io.File
 import org.json.JSONObject
 
-class EngineService : Service() {
+open class EngineService : Service() {
+    protected open val cacheName = "kata"
+
+    private val engineCache by lazy { File(cacheDir, cacheName).apply { mkdirs() } }
     private val engines = mutableMapOf<Long, NativeEngine>()
     private var nextHandle = 1L
     private var destroyed = false
+    private var vulkanLogInitialized = false
 
     private val api = object : IEngineService.Stub() {
         override fun open(backend: String, path: String, seed: Long): Long {
             val engine = try {
-                NativeEngine(Backend.valueOf(backend), File(path), File(cacheDir, "kata"),
-                    seed, applicationInfo.nativeLibraryDir)
+                val choice = Backend.valueOf(backend)
+                if (choice == Backend.VULKAN || choice == Backend.OPENCL || choice == Backend.GPU) {
+                    File(engineCache, "startup.log").writeText("Initializing ${choice.label}\n")
+                    if (choice == Backend.VULKAN && !vulkanLogInitialized) {
+                        File(engineCache, "clvk.log").delete()
+                        vulkanLogInitialized = true
+                    }
+                }
+                NativeEngine(choice, File(path), engineCache, seed, applicationInfo.nativeLibraryDir)
             } catch (error: LinkageError) {
                 throw IllegalStateException(error.message ?: "Native backend unavailable")
             }
@@ -61,4 +72,8 @@ class EngineService : Service() {
         sessions.forEach { it.close() }
         super.onDestroy()
     }
+}
+
+class VulkanEngineService : EngineService() {
+    override val cacheName = "kata-vulkan"
 }

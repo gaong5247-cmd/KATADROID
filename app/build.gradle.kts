@@ -18,8 +18,8 @@ android {
         applicationId = "io.github.gaong5247.katago"
         minSdk = 29
         targetSdk = 36
-        versionCode = 2
-        versionName = "0.1.1"
+        versionCode = 3
+        versionName = "0.1.2"
         ndk { abiFilters += "arm64-v8a" }
         externalNativeBuild {
             cmake {
@@ -57,6 +57,12 @@ android {
             externalNativeBuild.cmake.arguments += "-DKATAGO_MOBILE_GPU=OFF"
         }
     }
+    // clvk is an application-owned Vulkan OpenCL implementation. Keep its
+    // original distribution bytes and do not include it in the CPU-only APK.
+    val clvkJni = rootProject.layout.buildDirectory.dir("vendor/clvk-jni").get().asFile
+    sourceSets.getByName("full").jniLibs.srcDir(clvkJni)
+    sourceSets.getByName("lite").jniLibs.srcDir(clvkJni)
+    packaging.jniLibs.keepDebugSymbols += "**/libkatago_clvk.so"
     if (enableOnnx.get() && qnnRuntimeDir.isPresent) {
         val runtime = rootProject.file(qnnRuntimeDir.get())
         require(runtime.resolve("arm64-v8a/libQnnHtp.so").isFile) {

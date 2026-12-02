@@ -5,12 +5,32 @@
 #include <string>
 
 namespace {
+void* loadOpenCL() {
+#ifdef KATAGO_CLVK
+    const char* candidates[] = {"libkatago_clvk.so"};
+#else
+    // Both names must be explicitly exposed by Android's application namespace.
+    const char* candidates[] = {"libOpenCL.so", "libOpenCL_system.so"};
+#endif
+    std::string errors;
+    for (const char* candidate : candidates) {
+        void* library = dlopen(candidate, RTLD_NOW | RTLD_LOCAL);
+        if (library && dlsym(library, "clGetPlatformIDs")) return library;
+        const char* reason = dlerror();
+        errors += std::string(candidate) + ": " + (reason ? reason : "missing OpenCL entry points") + "\n";
+        if (library) dlclose(library);
+    }
+    throw std::runtime_error(errors);
+}
+
+void* driver() {
+    static void* library = loadOpenCL();
+    return library;
+}
+
 template<class Function>
 Function resolve(const char* name) {
-    // The app only uses OpenCL exposed through its public linker namespace.
-    static void* library = dlopen("libOpenCL.so", RTLD_NOW | RTLD_LOCAL);
-    if (!library)
-        throw std::runtime_error("OpenCL is unavailable in the application linker namespace");
+    void* library = driver();
     auto function = reinterpret_cast<Function>(dlsym(library, name));
     if (!function)
         throw std::runtime_error(std::string("OpenCL entry point is missing: ") + name);

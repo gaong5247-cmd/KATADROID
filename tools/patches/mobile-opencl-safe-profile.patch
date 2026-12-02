@@ -1,0 +1,25 @@
+diff --git a/cpp/neuralnet/openclbackend.cpp b/cpp/neuralnet/openclbackend.cpp
+index 680d876..051aceb 100644
+--- a/cpp/neuralnet/openclbackend.cpp
++++ b/cpp/neuralnet/openclbackend.cpp
+@@ -511,6 +511,20 @@ ComputeContext* NeuralNet::createComputeContext(
+   if(gpuIdxs.size() <= 0)
+     throw StringError("NeuralNet::createComputeContext - specified no gpus to use");
+ 
++  // Mobile initialization uses the upstream default parameter set used for
++  // backend tests. This avoids device-specific autotuning and its long series
++  // of potentially unsupported workgroups at every new network size.
++  if(cfg.contains("openclMobileSafe") && cfg.getBool("openclMobileSafe")) {
++    if(logger) logger->write("Using portable OpenCL FP32 kernel parameters");
++    auto portable = [](const string&, int) {
++      OpenCLTuneParams params;
++      if(!params.isValid())
++        throw StringError("Default OpenCL kernel parameters are invalid");
++      return params;
++    };
++    return new ComputeContext(gpuIdxs,logger,nnXLen,nnYLen,enabled_t::False,portable);
++  }
++
+   // OpenCL-specific options, read directly off of the config.
+   string openCLTunerFile;
+   if(cfg.contains("openclTunerFile"))

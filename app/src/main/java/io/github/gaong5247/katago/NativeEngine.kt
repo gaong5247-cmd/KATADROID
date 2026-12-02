@@ -5,11 +5,12 @@ import java.io.File
 import org.json.JSONObject
 
 enum class Backend(val label: String) {
-    AUTO("Auto"), CPU("CPU Eigen"), GPU("OpenCL GPU"),
+    AUTO("Auto"), CPU("CPU Eigen"), GPU("GPU (OpenCL / Vulkan)"),
+    VULKAN("Vulkan GPU (clvk)"), OPENCL("System OpenCL GPU"),
     ONNX_CPU("ONNX Runtime CPU"), NPU("Qualcomm QNN HTP");
 
     fun available() = when (this) {
-        GPU -> BuildConfig.HAS_GPU
+        GPU, VULKAN, OPENCL -> BuildConfig.HAS_GPU
         ONNX_CPU -> BuildConfig.HAS_ONNX
         NPU -> BuildConfig.HAS_QNN_RUNTIME
         else -> true
@@ -39,6 +40,14 @@ internal object NativeGpu : NativeApi {
     external override fun close(handle: Long)
 }
 
+internal object NativeVulkan : NativeApi {
+    init { System.loadLibrary("katago_vulkan") }
+    external override fun open(model: ByteArray, cache: ByteArray, threads: Int, seed: ByteArray, provider: ByteArray, runtime: ByteArray): Long
+    external override fun call(handle: Long, input: ByteArray): ByteArray
+    external override fun cancel(handle: Long, generation: Long)
+    external override fun close(handle: Long)
+}
+
 internal object NativeOnnx : NativeApi {
     init { System.loadLibrary("katago_onnx") }
     external override fun open(model: ByteArray, cache: ByteArray, threads: Int, seed: ByteArray, provider: ByteArray, runtime: ByteArray): Long
@@ -55,7 +64,8 @@ internal class NativeEngine(
     runtimeDirectory: String = "",
 ) : Closeable {
     private val api = when (backend) {
-        Backend.GPU -> NativeGpu
+        Backend.GPU, Backend.OPENCL -> NativeGpu
+        Backend.VULKAN -> NativeVulkan
         Backend.ONNX_CPU, Backend.NPU -> NativeOnnx
         else -> NativeCpu
     }

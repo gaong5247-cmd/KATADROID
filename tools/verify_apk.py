@@ -3,6 +3,7 @@
 import argparse
 import hashlib
 import json
+from prepare_clvk import DRIVER_SHA
 from pathlib import Path
 from zipfile import ZIP_STORED, ZipFile
 
@@ -21,9 +22,13 @@ def main():
         assert native and {p.split("/")[1] for p in native} == {"arm64-v8a"}
         assert any(p.endswith("/libkatago_cpu.so") for p in native)
         if args.profile == "cpu":
-            assert not any("gpu" in p or "Qnn" in p or "onnx" in p for p in native)
+            assert not any(any(name in p for name in ("gpu", "vulkan", "clvk", "Qnn", "onnx")) for p in native)
         else:
             assert any(p.endswith("/libkatago_gpu.so") for p in native)
+            assert any(p.endswith("/libkatago_vulkan.so") for p in native)
+            with apk.open("lib/arm64-v8a/libkatago_clvk.so") as driver:
+                assert hashlib.file_digest(driver, "sha256").hexdigest() == DRIVER_SHA
+            print("Vulkan clvk driver SHA-256 verified")
         catalog = json.loads(apk.read("assets/models/catalog.json"))
         assert catalog["default"] == PROFILES[args.profile][0]
         for model in models:

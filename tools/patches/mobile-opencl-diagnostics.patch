@@ -1,0 +1,23 @@
+diff --git a/cpp/neuralnet/openclhelpers.cpp b/cpp/neuralnet/openclhelpers.cpp
+index 1704b36..c7cda46 100644
+--- a/cpp/neuralnet/openclhelpers.cpp
++++ b/cpp/neuralnet/openclhelpers.cpp
+@@ -1,3 +1,5 @@
++#include <fstream>
++#include <cstdlib>
+ #ifdef USE_OPENCL_BACKEND
+ 
+ #include "../neuralnet/openclhelpers.h"
+@@ -94,6 +96,12 @@ static size_t byteSizeofVectorContents(const typename std::vector<T>& vec) {
+ }
+ 
+ cl_program OpenCLHelpers::compileProgram(const string& name, cl_context context, const vector<cl_device_id>& devices, const string& str, const string& options) {
++#ifdef __ANDROID__
++  if(const char* path = std::getenv("KATAGO_MOBILE_GPU_LOG")) {
++    std::ofstream log(path, std::ios::app);
++    log << "Compiling GPU kernel: " << name << std::endl;
++  }
++#endif
+   const char* lines[1] = {str.c_str()};
+   const size_t sizes[1] = {str.size()};
+   cl_int err;

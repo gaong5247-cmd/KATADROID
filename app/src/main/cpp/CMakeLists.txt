@@ -71,6 +71,13 @@ if(KATAGO_MOBILE_GPU)
     target_include_directories(katago_gpu PRIVATE "${OPENCL_HEADERS_DIR}")
     target_compile_definitions(katago_gpu PRIVATE CL_TARGET_OPENCL_VERSION=120)
     target_sources(katago_gpu PRIVATE opencl_loader.cpp)
+    if(ANDROID)
+        add_engine(katago_vulkan OPENCL neuralnet/openclbackend.cpp neuralnet/openclkernels.cpp
+            neuralnet/openclhelpers.cpp neuralnet/opencltuner.cpp)
+        target_include_directories(katago_vulkan PRIVATE "${OPENCL_HEADERS_DIR}")
+        target_compile_definitions(katago_vulkan PRIVATE CL_TARGET_OPENCL_VERSION=120 KATAGO_CLVK)
+        target_sources(katago_vulkan PRIVATE opencl_loader.cpp)
+    endif()
 endif()
 
 option(KATAGO_MOBILE_ONNX "Build ONNX Runtime CPU and strict QNN HTP support" OFF)

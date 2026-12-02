@@ -193,16 +193,31 @@ struct MobileEngine::Impl {
             {"nnMutexPoolSizePowerOfTwo", "9"}, {"homeDataDir", cache}
         };
 #ifdef USE_OPENCL_BACKEND
+        logger.addFile(cache + "/startup.log");
+#ifdef KATAGO_CLVK
+        setenv("CLVK_CACHE_DIR", cache.c_str(), 1);
+        setenv("CLVK_LOG", "2", 1);
+        setenv("CLVK_LOG_DEST", ("file:" + cache + "/clvk.log").c_str(), 1);
+#endif
+        setenv("KATAGO_MOBILE_GPU_LOG", (cache + "/startup.log").c_str(), 1);
+        logger.write("Enumerating OpenCL GPU devices");
         const auto devices = DeviceInfo::getAllDeviceInfosOnSystem(&logger);
         auto gpu = std::find_if(devices.begin(), devices.end(), [](const auto& device) {
             return (device.deviceType & CL_DEVICE_TYPE_GPU) != 0;
         });
         if (gpu == devices.end()) throw std::runtime_error("No OpenCL GPU is exposed to the app");
         options["openclDeviceToUse"] = std::to_string(gpu->gpuIdx);
-        options["openclUseFP16"] = "auto";
-        const int maxBatch = 4;
-        actualBackend = "OpenCL GPU";
+        options["openclUseFP16"] = "false";
+        options["openclMobileSafe"] = "true";
+        const int maxBatch = 1;
+#ifdef KATAGO_CLVK
+        actualBackend = "Vulkan GPU (clvk)";
+#else
+        actualBackend = "OpenCL GPU (system)";
+#endif
         deviceName = gpu->name;
+        logger.write("GPU selected: " + actualBackend + " / " + deviceName);
+        logger.write("Preparing portable FP32 kernels and loading model");
 #elif defined(USE_ONNX_BACKEND)
         const bool qnn = provider == "qnn";
         options["onnxProvider"] = qnn ? "qnn" : "cpu";
@@ -225,12 +240,23 @@ struct MobileEngine::Impl {
         evaluator.reset(Setup::initializeNNEvaluator(model, model, "", config, logger, random, threads,
             19, 19, Setup::MaxBatchSizeRequest::explicitSize(maxBatch), false, false, Setup::SETUP_FOR_BENCHMARKNN));
         evaluator->spawnServerThreads();
-        if (provider == "qnn") {
+        bool verifyInference = (provider == "qnn");
+#ifdef USE_OPENCL_BACKEND
+        logger.write("Running first real GPU inference");
+        verifyInference = true;
+#endif
+        if (verifyInference) {
             Board board(19, 19);
             BoardHistory history(board, P_BLACK, Rules::parseRules("chinese"), 0, BoardHistoryModes());
             NNResultBuf result;
             MiscNNInputParams options;
             evaluator->evaluate(board, history, P_BLACK, nullptr, options, result, true, true);
+            if (!result.result || !std::isfinite(result.result->whiteWinProb) ||
+                !std::isfinite(result.result->whiteScoreMean))
+                throw std::runtime_error("Initial neural inference returned invalid results");
+#ifdef USE_OPENCL_BACKEND
+            logger.write("GPU inference verified");
+#endif
         }
         if (evaluator->requiresSGFMetadata()) throw std::runtime_error("Human SL models require extra SGF metadata");
         search = std::make_unique<Search>(params, evaluator.get(), &logger, seed);

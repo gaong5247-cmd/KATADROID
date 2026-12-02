@@ -51,6 +51,8 @@ jobs:
       - name: Fetch pinned upstream and verify official Maximum model
         run: |
           bash tools/bootstrap.sh --onnx
+          python3 tools/prepare_clvk.py
+          python3 tools/check_gpu.py
           python3 tools/models.py verify-catalog
       - name: Host search, rules and SGF smoke tests
         run: |

@@ -153,6 +153,7 @@ data class MobileUi(
 class GameViewModel(app: Application) : AndroidViewModel(app) {
     private val storage = ModelStore(app)
     private val engineProcess = EngineProcess(app)
+    private val vulkanProcess = EngineProcess(app, vulkan = true)
     private val nativeWorker = Dispatchers.IO.limitedParallelism(1)
     private val ui = MutableStateFlow(MobileUi())
     val state: StateFlow<MobileUi> = ui.asStateFlow()
@@ -192,7 +193,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
                 val saving = power.isPowerSaveMode
                 val battery = app.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
                     ?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)?.takeIf { it >= 0 }
-                val engineStats = withContext(Dispatchers.IO) { engineProcess.stats() }
+                val engineStats = withContext(Dispatchers.IO) { combinedEngineStats() }
                 val engineCpu = engineStats?.get(1)
                 val workerCpu = if (engineCpu != null && lastEngineCpu != null)
                     (engineCpu - lastEngineCpu).coerceAtLeast(0) else 0
@@ -483,7 +484,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
                 visits += result.getDouble("visitsPerSecond") * time
                 evaluations += result.getLong("newEvaluations")
                 elapsed += time
-                val workerPss = withContext(Dispatchers.IO) { engineProcess.stats()?.get(0) ?: 0 }
+                val workerPss = withContext(Dispatchers.IO) { combinedEngineStats()?.get(0) ?: 0 }
                 peak = max(peak, (Debug.getPss() + workerPss) / 1024)
             } while (SystemClock.elapsedRealtime() - begin < perPositionMs)
             val stage = listOf("Opening", "Middle game", "Late game")[index]
@@ -663,6 +664,14 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    private fun combinedEngineStats(): LongArray? {
+        val normal = engineProcess.stats()
+        val vulkan = vulkanProcess.stats()
+        if (normal == null) return vulkan
+        if (vulkan == null) return normal
+        return longArrayOf(normal[0] + vulkan[0], normal[1] + vulkan[1])
+    }
+
     private suspend fun loadEngine(file: File, backend: Backend, seed: Long): Pair<EngineSession, String?> {
         val onnx = file.name.endsWith(".onnx") || file.name.endsWith(".onnx.gz")
         if (backend != Backend.AUTO) {
@@ -670,7 +679,26 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
             require(!onnx || backend == Backend.ONNX_CPU || backend == Backend.NPU) {
                 "The selected backend requires original KataGo weights"
             }
-            return engineProcess.open(backend, file, seed) to null
+            if (backend == Backend.GPU) {
+                var vulkanFailure: String
+                try {
+                    return vulkanProcess.open(Backend.VULKAN, file, seed) to null
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (error: Exception) {
+                    vulkanFailure = error.message ?: "Vulkan initialization failed"
+                }
+                try {
+                    return engineProcess.open(Backend.OPENCL, file, seed) to
+                        "Vulkan initialization failed; system OpenCL selected."
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (error: Exception) {
+                    throw IllegalStateException("$vulkanFailure\n\nSystem OpenCL: ${error.message}", error)
+                }
+            }
+            val process = if (backend == Backend.VULKAN) vulkanProcess else engineProcess
+            return process.open(backend, file, seed) to null
         }
         var failure: String? = null
         if (onnx && BuildConfig.HAS_QNN_RUNTIME) {
@@ -730,7 +758,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
                 clearStoppedEngine()
                 ui.update {
                     val message = if (error is EngineProcessDied)
-                        getApplication<Application>().getString(R.string.engine_stopped) else error.message ?: "Operation failed"
+                        getApplication<Application>().getString(R.string.engine_stopped) + "\n\n" + error.message else error.message ?: "Operation failed"
                     it.copy(message = message)
                 }
             } catch (error: LinkageError) {
@@ -802,7 +830,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
                 clearStoppedEngine()
                 ui.update {
                     val message = if (error is EngineProcessDied)
-                        getApplication<Application>().getString(R.string.engine_stopped) else error.message ?: "Search failed"
+                        getApplication<Application>().getString(R.string.engine_stopped) + "\n\n" + error.message else error.message ?: "Search failed"
                     it.copy(analysisEnabled = false, aiPaused = ai, message = message)
                 }
                 return@launch
@@ -889,6 +917,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         listOfNotNull(searchEngine, opponent, matchEngine).forEach { it.close() }
         base?.close()
         engineProcess.close()
+        vulkanProcess.close()
         super.onCleared()
     }
 }

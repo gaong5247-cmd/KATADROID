@@ -5,7 +5,9 @@
 #include <stdexcept>
 #include <unordered_map>
 
-#if defined(USE_OPENCL_BACKEND)
+#if defined(KATAGO_CLVK)
+#define KATAGO_JNI(name) Java_io_github_gaong5247_katago_NativeVulkan_##name
+#elif defined(USE_OPENCL_BACKEND)
 #define KATAGO_JNI(name) Java_io_github_gaong5247_katago_NativeGpu_##name
 #elif defined(USE_ONNX_BACKEND)
 #define KATAGO_JNI(name) Java_io_github_gaong5247_katago_NativeOnnx_##name
