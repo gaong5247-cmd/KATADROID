@@ -39,3 +39,19 @@ High 512와 Balanced 384의 원본 가중치도 공식 해시와 대조한 뒤 9
 | CPU | 9,613,209 바이트 |
 
 세 APK에서 서명, 16 KiB ZIP 정렬과 내장 원본 모델 해시를 검사했다. 파일 크기는 APK 기준으로, 설치 및 모델 추출 후 사용량과 별도로 기록한다.
+
+## 0.1.2 GPU 초기화 수정판 (2026-12-03)
+
+- Full 및 Lite에 별도의 ARM64 clvk/Vulkan 드라이버와 KataGo OpenCL JNI 백엔드를 추가했다. Android 시스템 OpenCL과 각각 별도 프로세스를 사용한다.
+- `tools/check_gpu.py`: clvk 동적 링커 기호 25종 확인, 업스트림 기본 FP32 OpenCL 파라미터 유효성 검증 통과. 실제 GPU 실행 시험은 아니다.
+- 로컬 Android SDK 36 / NDK r28c로 세 배포판 빌드 완료. APK 서명, 16 KiB ZIP 정렬, 모델 SHA-256, GPU 드라이버 SHA-256, CPU 전용 구성의 GPU 라이브러리 제외를 확인했다.
+- KataGo 공식 strongest confidently-rated network 및 해시를 다시 확인했다. Full APK에 원본 262,041,254바이트 파일을 그대로 포함했다.
+- APK Manifest에서 선택적 시스템 OpenCL 라이브러리와 별도 Vulkan 서비스를 확인했다. Vulkan 엔진 JNI 함수 4종도 확인했다.
+
+| 0.1.2 로컬 ARM64 APK | 다운로드 크기 |
+| --- | ---: |
+| Full | 393,707,600 바이트 |
+| Lite | 106,296,289 바이트 |
+| CPU | 9,710,704 바이트 |
+
+clvk의 ELF LOAD 정렬은 4 KiB이며, 새로 빌드한 KataGo JNI 엔진은 16 KiB이다. ZIP 정렬 통과를 16 KiB ELF 호환성 또는 Galaxy 설치 성공으로 간주하지 않는다. S26 Ultra에서 실제 Vulkan 신경망 추론, GPU 성능과 발열을 검증해야 한다. 첫 추론을 통과하기 전에는 활성 GPU로 표시하지 않는다.
