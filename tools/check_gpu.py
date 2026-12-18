@@ -20,18 +20,19 @@ with tempfile.TemporaryDirectory() as temp:
     program = pathlib.Path(temp) / "check.cpp"
     executable = pathlib.Path(temp) / "check"
     program.write_text("""
-#include "neuralnet/opencltuner.h"
+#include "mobile_opencl_profile.h"
 int main() {
-    OpenCLTuneParams p;
+    auto p = mobileOpenCLProfile();
+    if(p.xGemmDirect.MDIMCD * p.xGemmDirect.NDIMCD != 64 || p.xGemm.MDIMC * p.xGemm.NDIMC != 64) return 2;
     return p.isValid() && !p.shouldUseFP16Storage && !p.shouldUseFP16Compute &&
         !p.shouldUseFP16TensorCores && !p.shouldUseFP16TensorCoresFor1x1 ? 0 : 1;
 }
 """)
     subprocess.run(["g++", "-std=c++17", "-O1", "-DUSE_OPENCL_BACKEND",
-                    "-DCL_TARGET_OPENCL_VERSION=120", "-I" + str(kata),
+                    "-DCL_TARGET_OPENCL_VERSION=120", "-I" + str(kata), "-I" + str(source.parent),
                     "-I" + str(VENDOR / "opencl"), "-ffunction-sections",
                     "-fdata-sections", "-Wl,--gc-sections", str(program),
                     str(kata / "neuralnet/opencltuner.cpp"), "-o", str(executable)],
                    check=True)
     subprocess.run([str(executable)], check=True)
-print("Portable upstream FP32 kernel parameters validated (host only)")
+print("Mobile FP32 kernel parameters validated (host only)")

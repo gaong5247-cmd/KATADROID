@@ -1,5 +1,5 @@
 diff --git a/cpp/neuralnet/nneval.cpp b/cpp/neuralnet/nneval.cpp
-index abe29ad..bc9d3db 100644
+index abe29ad..ad3d850 100644
 --- a/cpp/neuralnet/nneval.cpp
 +++ b/cpp/neuralnet/nneval.cpp
 @@ -430,6 +430,7 @@ void NNEvaluator::spawnServerThreads() {
@@ -87,11 +87,91 @@ index abe29ad..bc9d3db 100644
  
    {
      lock_guard<std::mutex> lock(bufferMutex);
+@@ -832,6 +854,9 @@ void NNEvaluator::serve(
+   resultBufs.reserve(maxBatchSize);
+ 
+   vector<NNOutput*> outputBuf;
++#ifdef USE_OPENCL_BACKEND
++  std::exception_ptr failedDevice;
++#endif
+ 
+   unique_lock<std::mutex> lock(bufferMutex,std::defer_lock);
+   while(true) {
+@@ -941,7 +966,29 @@ void NNEvaluator::serve(
+         }
+       }
+ 
++#ifdef USE_OPENCL_BACKEND
++      // An exception escaping serveEvals terminates the process. Wake every
++      // waiter, and never submit to this handle again after a device failure.
++      if(!failedDevice) {
++        try {
++          NeuralNet::getOutput(gpuHandle, buf.inputBuffers, numRows, resultBufs.data(), outputBuf);
++        } catch(...) {
++          failedDevice = std::current_exception();
++        }
++      }
++      if(failedDevice) {
++        for(auto* output : outputBuf) delete output;
++        for(auto* result : resultBufs) {
++          lock_guard<std::mutex> resultLock(result->resultMutex);
++          result->inferenceError = failedDevice;
++          result->hasResult = true;
++          result->clientWaitingForResult.notify_all();
++        }
++        goto finishBatch;
++      }
++#else
+       NeuralNet::getOutput(gpuHandle, buf.inputBuffers, numRows, resultBufs.data(), outputBuf);
++#endif
+       testAssert(outputBuf.size() == numRows);
+ 
+       m_numRowsProcessed.fetch_add(numRows, std::memory_order_relaxed);
+@@ -963,6 +1010,9 @@ void NNEvaluator::serve(
+       }
+     }
+ 
++#ifdef USE_OPENCL_BACKEND
++  finishBatch:
++#endif
+     // Lock and update stats before looping again
+     lock.lock();
+     numOngoingEvals -= numRows;
+@@ -1105,6 +1155,9 @@ void NNEvaluator::evaluate(
+ ) {
+   testAssert(!isKilled);
+   buf.hasResult = false;
++#ifdef USE_OPENCL_BACKEND
++  buf.inferenceError = nullptr;
++#endif
+ 
+   if(board.x_size > nnXLen || board.y_size > nnYLen)
+     throw StringError("NNEvaluator was configured with nnXLen = " + Global::intToString(nnXLen) +
+@@ -1169,6 +1222,9 @@ void NNEvaluator::evaluate(
+   while(!buf.hasResult)
+     buf.clientWaitingForResult.wait(resultLock);
+   resultLock.unlock();
++#ifdef USE_OPENCL_BACKEND
++  if(buf.inferenceError) std::rethrow_exception(buf.inferenceError);
++#endif
+ 
+   // Perform postprocessing on the result - turn the nn output into probabilities
+   // As a hack though, if the only thing we were missing was the ownermap, just grab the old policy and values
 diff --git a/cpp/neuralnet/nneval.h b/cpp/neuralnet/nneval.h
-index b7a2e16..14a7ac2 100644
+index b7a2e16..6aba0b0 100644
 --- a/cpp/neuralnet/nneval.h
 +++ b/cpp/neuralnet/nneval.h
-@@ -307,6 +307,7 @@ class NNEvaluator {
+@@ -48,6 +48,9 @@ struct NNResultBuf {
+   std::condition_variable clientWaitingForResult;
+   std::mutex resultMutex;
+   bool hasResult;
++#ifdef USE_OPENCL_BACKEND
++  std::exception_ptr inferenceError;
++#endif
+   bool includeOwnerMap;
+   int boardXSizeForServer;
+   int boardYSizeForServer;
+@@ -307,6 +310,7 @@ class NNEvaluator {
  
    bool isKilled; // Flag used for killing server threads
    int numServerThreadsStartingUp; // Counter for waiting until server threads are spawned

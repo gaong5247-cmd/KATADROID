@@ -79,15 +79,21 @@ internal class ModelStore(private val context: Context) {
         return official + imported.sortedBy { it.name }
     }
 
-    fun materialize(model: Model): File {
-        check(model.supported) { "This build accepts KataGo .bin and .txt weights. ONNX requires an ONNX backend." }
+    // Check immediately before opening the engine, after the prior session
+    // has released its weights. Extracting and hashing only use a small buffer.
+    fun checkMemory(file: File) {
+        val bytes = file.length()
+        if (bytes < 90L * 1024 * 1024) return
         val memory = ActivityManager.MemoryInfo()
         context.getSystemService(ActivityManager::class.java).getMemoryInfo(memory)
-        if (model.bytes >= 90L * 1024 * 1024) {
-            check(!memory.lowMemory && memory.availMem >= model.bytes * 5 + 256L * 1024 * 1024) {
-                "Available memory is too low for this model. Select a smaller model."
-            }
+        val needed = bytes * 5 + 256L * 1024 * 1024
+        check(!memory.lowMemory && memory.availMem >= needed) {
+            context.getString(R.string.model_memory, memory.availMem / 1048576, needed / 1048576)
         }
+    }
+
+    fun materialize(model: Model): File {
+        check(model.supported) { "This build accepts KataGo .bin and .txt weights. ONNX requires an ONNX backend." }
         val destination = File(root, model.filename)
         if (destination.isFile && digest(destination) == model.sha256) return destination
         check(model.bundled) { "Model is missing or failed its SHA-256 integrity check." }

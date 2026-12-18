@@ -62,11 +62,15 @@ def verify_catalog(maximum):
     if not match:
         raise ValueError("Strongest confidently-rated network missing from the official catalog")
     if match[1] != maximum["name"]:
-        raise ValueError(f"Official strongest model changed to {match[1]}. Review and update the lock.")
+        # Keep GPU regression builds reproducible with the reported network.
+        # Rankings change independently of the locked file and its digest.
+        if maximum["name"] not in page:
+            raise ValueError("Pinned Maximum model missing from the official catalog")
+        print(f"::warning::Official strongest model changed to {match[1]}. Verifying the locked Maximum model.")
     with fetch(f"https://katagotraining.org/api/networks/{maximum['name']}/") as response:
         official = json.load(response)
     if (official["model_file_sha256"], official["model_file_bytes"]) != (maximum["sha256"], maximum["bytes"]):
-        raise ValueError("Official strongest model hash or size changed")
+        raise ValueError("Pinned Maximum model hash or size changed")
     print(f"{maximum['name']} {maximum['sha256']} ({maximum['elo']}, {maximum['games']} games)")
 
 

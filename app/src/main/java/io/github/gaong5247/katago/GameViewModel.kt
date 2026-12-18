@@ -673,6 +673,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private suspend fun loadEngine(file: File, backend: Backend, seed: Long): Pair<EngineSession, String?> {
+        storage.checkMemory(file)
         val onnx = file.name.endsWith(".onnx") || file.name.endsWith(".onnx.gz")
         if (backend != Backend.AUTO) {
             require(backend.available()) { "Selected backend is unavailable in this APK" }
@@ -680,21 +681,22 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
                 "The selected backend requires original KataGo weights"
             }
             if (backend == Backend.GPU) {
-                var vulkanFailure: String
-                try {
-                    return vulkanProcess.open(Backend.VULKAN, file, seed) to null
+                // Prefer the vendor driver. Do not touch clvk if it succeeds.
+                val nativeFailure = try {
+                    return engineProcess.open(Backend.OPENCL, file, seed) to null
                 } catch (error: CancellationException) {
                     throw error
                 } catch (error: Exception) {
-                    vulkanFailure = error.message ?: "Vulkan initialization failed"
+                    error.message ?: "System OpenCL initialization failed"
                 }
                 try {
-                    return engineProcess.open(Backend.OPENCL, file, seed) to
-                        "Vulkan initialization failed; system OpenCL selected."
+                    storage.checkMemory(file)
+                    return vulkanProcess.open(Backend.VULKAN, file, seed) to
+                        getApplication<Application>().getString(R.string.gpu_compat)
                 } catch (error: CancellationException) {
                     throw error
                 } catch (error: Exception) {
-                    throw IllegalStateException("$vulkanFailure\n\nSystem OpenCL: ${error.message}", error)
+                    throw IllegalStateException("System OpenCL: $nativeFailure\n\nVulkan: ${error.message}", error)
                 }
             }
             val process = if (backend == Backend.VULKAN) vulkanProcess else engineProcess
