@@ -52,7 +52,7 @@ function(add_engine target backend)
         target_link_options(${target} PRIVATE -Wl,--gc-sections)
         target_link_libraries(${target} PRIVATE Threads::Threads ZLIB::ZLIB ${CMAKE_DL_LIBS})
     endif()
-    target_include_directories(${target} PRIVATE "${KATAGO_DIR}")
+    target_include_directories(${target} PRIVATE "${KATAGO_DIR}" "${CMAKE_CURRENT_SOURCE_DIR}")
     target_include_directories(${target} SYSTEM PRIVATE
         "${KATAGO_DIR}/external/filesystem-1.5.8/include")
     target_compile_definitions(${target} PRIVATE USE_${backend}_BACKEND)

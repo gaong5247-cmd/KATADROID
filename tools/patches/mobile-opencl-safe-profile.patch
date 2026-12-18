@@ -1,20 +1,39 @@
 diff --git a/cpp/neuralnet/openclbackend.cpp b/cpp/neuralnet/openclbackend.cpp
-index 680d876..051aceb 100644
+index 680d876..2ec3171 100644
 --- a/cpp/neuralnet/openclbackend.cpp
 +++ b/cpp/neuralnet/openclbackend.cpp
-@@ -511,6 +511,20 @@ ComputeContext* NeuralNet::createComputeContext(
+@@ -8,6 +8,7 @@
+ #include "../neuralnet/modelversion.h"
+ #include "../neuralnet/openclkernels.h"
+ #include "../neuralnet/opencltuner.h"
++#include "mobile_opencl_profile.h"
+ #include "../neuralnet/activations.h"
+ 
+ #include "../neuralnet/openclhelpers.h"
+@@ -115,6 +116,14 @@ struct LoadedModel {
+   LoadedModel(const string& fileName, const string& expectedSha256) {
+     ModelDesc::loadFromFileMaybeGZipped(fileName,modelDesc,expectedSha256);
+     modelDesc.applyScale8ToReduceActivations();
++    // One compute handle per mobile evaluator. Preserve metadata before moving
++    // transformer matrices into the driver, since counts use vector sizes.
++    auto& summary = modelDesc.archSummary;
++    summary.numParameters = modelDesc.getNumParameters();
++    summary.trunkSpatialConvDepth = modelDesc.getTrunkSpatialConvDepth();
++    summary.hasAnyTransformerBlocks = modelDesc.hasAnyTransformerBlocks();
++    summary.hasAnyNestedBottleneckBlocks = modelDesc.hasAnyNestedBottleneckBlocks();
++    summary.present = true;
+   }
+ 
+   LoadedModel() = delete;
+@@ -511,6 +520,16 @@ ComputeContext* NeuralNet::createComputeContext(
    if(gpuIdxs.size() <= 0)
      throw StringError("NeuralNet::createComputeContext - specified no gpus to use");
  
-+  // Mobile initialization uses the upstream default parameter set used for
-+  // backend tests. This avoids device-specific autotuning and its long series
-+  // of potentially unsupported workgroups at every new network size.
 +  if(cfg.contains("openclMobileSafe") && cfg.getBool("openclMobileSafe")) {
-+    if(logger) logger->write("Using portable OpenCL FP32 kernel parameters");
 +    auto portable = [](const string&, int) {
-+      OpenCLTuneParams params;
++      auto params = mobileOpenCLProfile();
 +      if(!params.isValid())
-+        throw StringError("Default OpenCL kernel parameters are invalid");
++        throw StringError("Invalid mobile OpenCL kernel parameters");
 +      return params;
 +    };
 +    return new ComputeContext(gpuIdxs,logger,nnXLen,nnYLen,enabled_t::False,portable);
@@ -23,3 +42,41 @@ index 680d876..051aceb 100644
    // OpenCL-specific options, read directly off of the config.
    string openCLTunerFile;
    if(cfg.contains("openclTunerFile"))
+@@ -2275,7 +2294,7 @@ struct TransformerMatMulLayer {
+ 
+   TransformerMatMulLayer(
+     ComputeHandleInternal* handle,
+-    const MatMulLayerDesc* desc
++    MatMulLayerDesc* desc
+   ) :
+     name(desc->name),
+     inChannels(desc->inChannels),
+@@ -2286,7 +2305,9 @@ struct TransformerMatMulLayer {
+     testAssert(desc->weights.size() == (size_t)(inChannels * outChannels));
+     // MatMulLayerDesc weights are (inC, outC): weights[ic * outC + oc]
+     // This is already the correct layout for XGemmDirect (K * N col-major with K=inC, N=outC)
+-    vector<float> weights = desc->weights;
++    // createReadOnlyBuffer uses CL_MEM_COPY_HOST_PTR. Release the host
++    // matrix after this upload instead of holding two complete weight sets.
++    vector<float> weights = std::move(desc->weights);
+     bool useFP16 = handle->usingFP16Storage;
+     filter = createReadOnlyBuffer(handle, weights, useFP16);
+ 
+@@ -2476,7 +2497,7 @@ struct TransformerAttentionBlock {
+ 
+   TransformerAttentionBlock(
+     ComputeHandleInternal* handle,
+-    const TransformerAttentionDesc* desc,
++    TransformerAttentionDesc* desc,
+     int nnX,
+     int nnY
+   ) :
+@@ -2714,7 +2735,7 @@ struct TransformerFFNBlock {
+ 
+   TransformerFFNBlock(
+     ComputeHandleInternal* handle,
+-    const TransformerFFNDesc* desc
++    TransformerFFNDesc* desc
+   ) :
+     name(desc->name),
+     numChannels(desc->numChannels),

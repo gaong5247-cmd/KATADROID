@@ -194,6 +194,8 @@ struct MobileEngine::Impl {
         };
 #ifdef USE_OPENCL_BACKEND
         logger.addFile(cache + "/startup.log");
+        options["numNNServerThreadsPerModel"] = "1";
+        options["nnCacheSizePowerOfTwo"] = "10";
 #ifdef KATAGO_CLVK
         setenv("CLVK_CACHE_DIR", cache.c_str(), 1);
         setenv("CLVK_LOG", "2", 1);
@@ -217,7 +219,7 @@ struct MobileEngine::Impl {
 #endif
         deviceName = gpu->name;
         logger.write("GPU selected: " + actualBackend + " / " + deviceName);
-        logger.write("Preparing portable FP32 kernels and loading model");
+        logger.write("Preparing mobile 8x8 FP32 kernels and loading model");
 #elif defined(USE_ONNX_BACKEND)
         const bool qnn = provider == "qnn";
         options["onnxProvider"] = qnn ? "qnn" : "cpu";

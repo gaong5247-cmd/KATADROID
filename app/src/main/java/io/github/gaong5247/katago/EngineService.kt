@@ -16,11 +16,15 @@ open class EngineService : Service() {
     private var nextHandle = 1L
     private var destroyed = false
     private var vulkanLogInitialized = false
+    @Volatile private var deviceLost = false
 
     private val api = object : IEngineService.Stub() {
         override fun open(backend: String, path: String, seed: Long): Long {
             val engine = try {
                 val choice = Backend.valueOf(backend)
+                if (choice == Backend.VULKAN && deviceLost) {
+                    throw IllegalStateException(getString(R.string.vulkan_lost))
+                }
                 if (choice == Backend.VULKAN || choice == Backend.OPENCL || choice == Backend.GPU) {
                     File(engineCache, "startup.log").writeText("Initializing ${choice.label}\n")
                     if (choice == Backend.VULKAN && !vulkanLogInitialized) {
@@ -29,6 +33,16 @@ open class EngineService : Service() {
                     }
                 }
                 NativeEngine(choice, File(path), engineCache, seed, applicationInfo.nativeLibraryDir)
+            } catch (error: IllegalStateException) {
+                if (backend != Backend.VULKAN.name || deviceLost) throw error
+                val lost = runCatching {
+                    File(engineCache, "clvk.log").useLines { lines ->
+                        lines.any { "VK_ERROR_DEVICE_LOST" in it }
+                    }
+                }.getOrDefault(false)
+                if (!lost) throw error
+                deviceLost = true
+                throw IllegalStateException(getString(R.string.vulkan_lost) + "\n" + error.message)
             } catch (error: LinkageError) {
                 throw IllegalStateException(error.message ?: "Native backend unavailable")
             }

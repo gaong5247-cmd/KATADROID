@@ -1,6 +1,8 @@
 #include <CL/cl.h>
 #include <dlfcn.h>
 
+#include <cstdio>
+#include <cstdlib>
 #include <stdexcept>
 #include <string>
 
@@ -115,7 +117,35 @@ cl_int CL_API_CALL clEnqueueNDRangeKernel(
     cl_event * event
 ) {
     static const auto function = resolve<decltype(&clEnqueueNDRangeKernel)>("clEnqueueNDRangeKernel");
+#ifdef KATAGO_CLVK
+    // Keep only one kernel outstanding on the compatibility driver. The
+    // previous asynchronous path reported a later policy read as the culprit.
+    cl_event completion = nullptr;
+    cl_int status = function(command_queue, kernel, work_dim, global_work_offset, global_work_size,
+                             local_work_size, num_events_in_wait_list, event_wait_list, &completion);
+    if (status == CL_SUCCESS) {
+        status = clWaitForEvents(1, &completion);
+        if (event) *event = completion;
+        else clReleaseEvent(completion);
+    }
+    if (status != CL_SUCCESS) {
+        char name[160] = {};
+        static const auto info = resolve<decltype(&clGetKernelInfo)>("clGetKernelInfo");
+        info(kernel, CL_KERNEL_FUNCTION_NAME, sizeof(name), name, nullptr);
+        const std::string detail = std::string("Vulkan kernel failed: ") + name +
+            " (OpenCL " + std::to_string(status) + ")";
+        if (const char* path = std::getenv("KATAGO_MOBILE_GPU_LOG")) {
+            if (auto* file = std::fopen(path, "a")) {
+                std::fprintf(file, "%s\n", detail.c_str());
+                std::fclose(file);
+            }
+        }
+        throw std::runtime_error(detail);
+    }
+    return status;
+#else
     return function(command_queue, kernel, work_dim, global_work_offset, global_work_size, local_work_size, num_events_in_wait_list, event_wait_list, event);
+#endif
 }
 
 cl_int CL_API_CALL clEnqueueReadBuffer(

@@ -55,4 +55,7 @@
     <string name="engine_stopped">The engine stopped. The board is still open. Select a smaller model or try CPU.</string>
     <string name="startup_fallback">Could not start %1$s. Using %2$s on CPU.</string>
     <string name="fallback">Fallback</string>
+    <string name="model_memory">Insufficient system memory before loading. Available %1$d MiB, estimated requirement %2$d MiB. Try Lite.</string>
+    <string name="gpu_compat">System OpenCL unavailable. Using Vulkan GPU.</string>
+    <string name="vulkan_lost">VK_ERROR_DEVICE_LOST. Select GPU (OpenCL / Vulkan) to try the system driver. Restart the app process to retry Vulkan.</string>
 </resources>

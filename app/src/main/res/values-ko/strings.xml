@@ -55,4 +55,7 @@
     <string name="engine_stopped">엔진이 종료됐습니다. 바둑판은 그대로 열려 있습니다. 더 작은 모델이나 CPU를 선택할 수 있습니다.</string>
     <string name="startup_fallback">%1$s 모델을 시작하지 못해 CPU에서 %2$s 모델을 사용합니다.</string>
     <string name="fallback">대체 실행</string>
+    <string name="model_memory">가중치를 불러오기 전 시스템 메모리가 부족합니다. 사용 가능 %1$d MiB, 예상 필요량 %2$d MiB입니다. Lite를 선택해 보세요.</string>
+    <string name="gpu_compat">시스템 OpenCL을 사용할 수 없어 Vulkan GPU로 실행합니다.</string>
+    <string name="vulkan_lost">VK_ERROR_DEVICE_LOST 오류로 Vulkan 연결이 끊겼습니다. GPU (OpenCL / Vulkan)를 선택하면 시스템 드라이버를 먼저 시도합니다. Vulkan을 다시 시도하려면 앱을 강제 종료한 뒤 열어 주세요.</string>
 </resources>
